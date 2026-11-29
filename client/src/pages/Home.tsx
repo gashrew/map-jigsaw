@@ -20,6 +20,7 @@ const isTouch = typeof window !== "undefined" && window.matchMedia?.("(pointer: 
 import { TextSizeButton, useTextSizes } from "@/components/TextSizes";
 import { useGhostClickGuard } from "@/components/useGhostClickGuard";
 import { NeighbourRow } from "@/components/JigsawMap";
+import { useLockPieces } from "@/components/useLockPieces";
 import { DetailsModal, LinkChips, econOf, fmtGdp, pieceLinks, vsNational } from "@/components/PieceDetails";
 import { ENGLAND_DETAILS_BASE, ENGLAND_DETAILS_BY_NAME } from "@/lib/englandDetails";
 import type { MapConfig, MapPiece } from "@/lib/mapTypes";
@@ -281,6 +282,7 @@ export default function Home() {
   const ts = useTextSizes("england");
   const [regionColour, setRegionColour] = useState(false);
   const [snapEnabled,  setSnapEnabled]  = useState(true);
+  const lock = useLockPieces(id => { setSelectedId(id); setZOrder(prev => [...prev.filter(x => x !== id), id]); });
   const [snapMsg,    setSnapMsg]    = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -554,7 +556,7 @@ export default function Home() {
 
   // ── Drag pieces ─────────────────────────────────────────────────────────────
   function startDrag(e: React.MouseEvent | React.TouchEvent, id: string) {
-    if (deckOn) return; // in the one-at-a-time quiz, placed pieces stay put and the map pans
+    if (deckOn || lock.locked) return; // pieces stay put and the map pans
     e.preventDefault();
     e.stopPropagation();
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
@@ -781,11 +783,12 @@ export default function Home() {
               <ToggleLabel label="By region"    checked={regionColour}  onChange={setRegionColour} />
               <TextSizeButton ts={ts} groups={[{ key: "names", label: "Names" }, { key: "towns", label: "Towns" }]} />
               <Divider />
-              <CtaButton onClick={scatter}>Scatter</CtaButton>
+              {!lock.locked && <CtaButton onClick={scatter}>Scatter</CtaButton>}
               <CtaButton onClick={assemble}>Assemble</CtaButton>
               <CtaButton onClick={resetView} secondary>Reset view</CtaButton>
               <Divider />
               <ToggleLabel label="Snap" checked={snapEnabled} onChange={setSnapEnabled} />
+              <ToggleLabel label="Lock pieces" checked={lock.locked} onChange={lock.setLocked} />
               <Divider />
               <CtaButton onClick={startQuiz}>Quiz mode</CtaButton>
               <CtaButton onClick={startDeck}>One at a time</CtaButton>
@@ -816,6 +819,9 @@ export default function Home() {
         style={{ flex: 1, minWidth: 0, minHeight: 0, position: "relative", overflow: "hidden", cursor: dragging.current ? "grabbing" : "default" }}
         onMouseDown={startPan}
         onTouchStart={startPanTouch}
+        onPointerDown={e => { if (!deckOn) lock.handlers.onPointerDown(e); }}
+        onPointerUp={e => { if (!deckOn) lock.handlers.onPointerUp(e); }}
+        onPointerCancel={lock.handlers.onPointerCancel}
       >
         {/* Ghost reference */}
         {showGhost && (

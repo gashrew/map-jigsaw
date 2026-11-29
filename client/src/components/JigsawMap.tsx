@@ -19,6 +19,7 @@ import { TextSizeButton, useTextSizes } from "@/components/TextSizes";
 import { useGhostClickGuard } from "@/components/useGhostClickGuard";
 import { livingOf, subLifeOf, DetailsModal, Neighbours, Flag, LinkChips, econOf, fmtGdp, pieceLinks, vsNational } from "@/components/PieceDetails";
 import PieceDeck, { type DeckItem, TINY_PX, RING_PX } from "@/components/PieceDeck";
+import { useLockPieces } from "@/components/useLockPieces";
 import { FindHud, FindResults, FindSetup, useFindGame, type FindLevel, type FindRound } from "@/components/FindGame";
 const isTouch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 
@@ -214,6 +215,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
   const [showCapitals, setShowCapitals] = useState(false);
   const [regionColour, setRegionColour] = useState(false);
   const [snapEnabled,  setSnapEnabled]  = useState(true);
+  const lock = useLockPieces(id => { setSelectedId(id); setZOrder(prev => [...prev.filter(x => x !== id), id]); });
   const [snapMsg,      setSnapMsg]      = useState(false);
   const [showDotMap,   setShowDotMap]   = useState(false);
   const [fullNames,    setFullNames]    = useState(false);
@@ -459,7 +461,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
   }
 
   function startDrag(e: React.MouseEvent | React.TouchEvent, id: string) {
-    if (deckOn || findOn) return; // in the quizzes, placed pieces stay put and the map pans
+    if (deckOn || findOn || lock.locked) return; // pieces stay put and the map pans
     e.preventDefault();
     e.stopPropagation();
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
@@ -829,11 +831,12 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
               <ToggleLabel label="By region"  checked={regionColour} onChange={setRegionColour} />
               <TextSizeButton ts={ts} groups={[{ key: "names", label: "Names" }, { key: "capitals", label: "Capitals" }]} />
               <Divider />
-              <CtaButton onClick={scatter}>Scatter</CtaButton>
+              {!lock.locked && <CtaButton onClick={scatter}>Scatter</CtaButton>}
               <CtaButton onClick={assemble}>Assemble</CtaButton>
               <CtaButton onClick={resetView} secondary>Reset view</CtaButton>
               <Divider />
               <ToggleLabel label="Snap" checked={snapEnabled} onChange={setSnapEnabled} />
+              <ToggleLabel label="Lock pieces" checked={lock.locked} onChange={lock.setLocked} />
               <Divider />
               <CtaButton onClick={() => setFindSetup(true)}>Find it quiz</CtaButton>
               <CtaButton onClick={startDeck}>One at a time</CtaButton>
@@ -863,17 +866,19 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
         onTouchStart={startPanTouch}
         onPointerDown={e => {
           if ((e.target as Element).closest?.("[data-ui]")) return;
+          if (!findOn && !deckOn) lock.handlers.onPointerDown(e);
           pointersDown.current++;
           tap.current = pointersDown.current === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
         }}
         onPointerUp={e => {
           if ((e.target as Element).closest?.("[data-ui]")) return;
+          if (!findOn && !deckOn) lock.handlers.onPointerUp(e);
           pointersDown.current = Math.max(0, pointersDown.current - 1);
           const t = tap.current; tap.current = null;
           // Only a quick, still tap is a guess (not a drag of the map or a pinch)
           if (findOn && t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10 && Date.now() - t.t < 700) findTap(e.clientX, e.clientY);
         }}
-        onPointerCancel={() => { pointersDown.current = Math.max(0, pointersDown.current - 1); tap.current = null; }}
+        onPointerCancel={() => { lock.handlers.onPointerCancel(); pointersDown.current = Math.max(0, pointersDown.current - 1); tap.current = null; }}
       >
         {/* Trays the scattered pieces sit in (hidden once the map is moved) */}
         {trays && trayView.current === view && (
