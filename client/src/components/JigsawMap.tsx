@@ -20,6 +20,7 @@ import { useGhostClickGuard } from "@/components/useGhostClickGuard";
 import { livingOf, subLifeOf, DetailsModal, Neighbours, Flag, LinkChips, econOf, fmtGdp, pieceLinks, vsNational } from "@/components/PieceDetails";
 import PieceDeck, { type DeckItem, TINY_PX, RING_PX } from "@/components/PieceDeck";
 import { useLockPieces } from "@/components/useLockPieces";
+import { NameHud, NameResults, NameSetup, useNameGame } from "@/components/NameGame";
 import { FindHud, FindResults, FindSetup, useFindGame, type FindLevel, type FindRound } from "@/components/FindGame";
 const isTouch = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 
@@ -248,6 +249,10 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
   const findOn = !!find.game;
   const [findSetup, setFindSetup] = useState(false);
   const findLabelsBefore = useRef(true);
+  // "Name it" quiz: a place lights up and the player picks its name
+  const nameQ = useNameGame(states, cfg.key);
+  const nameOn = !!nameQ.game;
+  const [nameSetup, setNameSetup] = useState(false);
   const hitPaths = useMemo(() => typeof Path2D === "undefined" ? {} : Object.fromEntries(states.map(s => [s.id, new Path2D(s.path)])), [states]);
   const hitCtx = useMemo(() => typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d"), []);
   const tap = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -461,7 +466,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
   }
 
   function startDrag(e: React.MouseEvent | React.TouchEvent, id: string) {
-    if (deckOn || findOn || lock.locked) return; // pieces stay put and the map pans
+    if (deckOn || findOn || nameOn || lock.locked) return; // pieces stay put and the map pans
     e.preventDefault();
     e.stopPropagation();
     const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
@@ -730,6 +735,20 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
     resetView();
     find.start(level, round, named);
   }
+  function startName(round: FindRound, limit: number, nearby: boolean) {
+    setNameSetup(false);
+    if (!nameOn) findLabelsBefore.current = showLabels;
+    setShowLabels(false);
+    setSelectedId(null); setDetailsId(null); setTooltip(null);
+    states.forEach(p => { pieceStates.current[p.id] = { tx: 0, ty: 0 }; });
+    setTrays(null);
+    resetView();
+    nameQ.start(round, limit, nearby);
+  }
+  function exitName() {
+    nameQ.stop();
+    setShowLabels(findLabelsBefore.current);
+  }
   function exitFind() {
     find.stop();
     setShowLabels(findLabelsBefore.current);
@@ -813,7 +832,13 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-          {findOn ? (
+          {nameOn ? (
+            <>
+              <div style={{ fontSize: "0.85rem", color: "#e0c97f", fontFamily: "Inter, sans-serif", display: window.innerWidth < 600 ? "none" : undefined }}>Name it — which {cfg.noun} is lit up?</div>
+              <CtaButton onClick={resetView} secondary>Reset view</CtaButton>
+              <CtaButton onClick={exitName} secondary>Exit quiz</CtaButton>
+            </>
+          ) : findOn ? (
             <>
               <div style={{ fontSize: "0.85rem", color: "#e0c97f", fontFamily: "Inter, sans-serif", display: window.innerWidth < 600 ? "none" : undefined }}>Find it — tap where each {cfg.noun} is</div>
               <CtaButton onClick={resetView} secondary>Reset view</CtaButton>
@@ -839,6 +864,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
               <ToggleLabel label="Lock pieces" checked={lock.locked} onChange={lock.setLocked} />
               <Divider />
               <CtaButton onClick={() => setFindSetup(true)}>Find it quiz</CtaButton>
+              <CtaButton onClick={() => setNameSetup(true)}>Name it quiz</CtaButton>
               <CtaButton onClick={startDeck}>One at a time</CtaButton>
             </>
           ) : (
@@ -866,13 +892,13 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
         onTouchStart={startPanTouch}
         onPointerDown={e => {
           if ((e.target as Element).closest?.("[data-ui]")) return;
-          if (!findOn && !deckOn) lock.handlers.onPointerDown(e);
+          if (!findOn && !deckOn && !nameOn) lock.handlers.onPointerDown(e);
           pointersDown.current++;
           tap.current = pointersDown.current === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
         }}
         onPointerUp={e => {
           if ((e.target as Element).closest?.("[data-ui]")) return;
-          if (!findOn && !deckOn) lock.handlers.onPointerUp(e);
+          if (!findOn && !deckOn && !nameOn) lock.handlers.onPointerUp(e);
           pointersDown.current = Math.max(0, pointersDown.current - 1);
           const t = tap.current; tap.current = null;
           // Only a quick, still tap is a guess (not a drag of the map or a pinch)
@@ -924,8 +950,26 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
           );
         })()}
 
+        {/* Name it quiz: all borders, with the place to name lit up */}
+        {nameOn && nameQ.game && (() => {
+          const g = nameQ.game, k = 1 / view.scale, target = nameQ.target;
+          const t = target ? states.find(s => s.id === target)! : null;
+          const showing = g.picked !== null || g.timedOut;
+          const col = !showing ? "#e0c97f" : g.picked === target ? "#6ddc6d" : "#ff6b6b";
+          const tiny = t && Math.max(bboxes[t.id].w, bboxes[t.id].h) * view.scale < TINY_PX;
+          return (
+            <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+              <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
+                {states.map(s => <path key={s.id} d={s.path} fill="#1c2d48" stroke="#5a7898" strokeWidth={0.9} vectorEffect="non-scaling-stroke" fillRule="evenodd" />)}
+                {t && <path key={"t" + t.id + g.idx} data-name-target={t.id} d={t.path} fill={col} fillOpacity={0.9} stroke="#fff6d8" strokeWidth={2} vectorEffect="non-scaling-stroke" fillRule="evenodd" style={{ animation: showing ? undefined : "namePulse 1.2s ease-in-out infinite" }} />}
+                {t && tiny && <circle cx={bboxes[t.id].cx} cy={bboxes[t.id].cy} r={RING_PX * 1.2 * k} fill="none" stroke={col} strokeWidth={2.5} vectorEffect="non-scaling-stroke" style={{ animation: showing ? undefined : "namePulse 1.2s ease-in-out infinite" }} />}
+              </g>
+            </svg>
+          );
+        })()}
+
         {/* Ghost reference */}
-        {showGhost && !findOn && (
+        {showGhost && !findOn && !nameOn && (
           <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
             <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
               {states.map(s => (
@@ -941,7 +985,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
         )}
 
         {/* Dot map — centroid targets only */}
-        {showDotMap && !findOn && (
+        {showDotMap && !findOn && !nameOn && (
           <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
             <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
               {states.map(s => {
@@ -981,11 +1025,11 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
                 key={s.id}
                 ref={el => { pieceRefs.current[s.id] = el; }}
                 data-piece={s.id}
-                style={{ cursor: deckOn ? "default" : "grab", display: (deckOn && !deckPlaced.has(s.id)) || (findOn && !find.game!.found.has(s.id)) ? "none" : undefined }}
+                style={{ cursor: deckOn ? "default" : "grab", display: (deckOn && !deckPlaced.has(s.id)) || (findOn && !find.game!.found.has(s.id)) || nameOn ? "none" : undefined }}
                 onMouseDown={e => startDrag(e, s.id)}
                 onTouchStart={e => startDrag(e, s.id)}
                 onDoubleClick={() => setZOrder(prev => [...prev.filter(x => x !== s.id), s.id])}
-                onMouseEnter={e => { if (!findOn) setTooltip({ name: s.name, x: e.clientX, y: e.clientY }); }}
+                onMouseEnter={e => { if (!findOn && !nameOn) setTooltip({ name: s.name, x: e.clientX, y: e.clientY }); }}
                 onMouseMove={e => setTooltip(t => t ? { ...t, x: e.clientX, y: e.clientY } : null)}
                 onMouseLeave={() => setTooltip(null)}
               >
@@ -1065,7 +1109,8 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
 
         {regionColour && !quiz.active && <RegionLegend colours={REGION_COLOURS} />}
         {findOn && find.game && <FindHud game={find.game} name={find.target ? find.nameOf(find.target) : ""} mark={find.mark} onReveal={find.reveal} onExit={exitFind} />}
-        {selectedId && !quiz.active && !findOn && <InfoPanel id={selectedId} cfg={cfg} onClose={() => setSelectedId(null)} onMore={() => setDetailsId(selectedId)} onPick={setSelectedId} />}
+        {nameOn && nameQ.game && !nameQ.game.end && <NameHud game={nameQ.game} nameOf={nameQ.nameOf} noun={cfg.noun} onAnswer={nameQ.answer} onExit={exitName} />}
+        {selectedId && !quiz.active && !findOn && !nameOn && <InfoPanel id={selectedId} cfg={cfg} onClose={() => setSelectedId(null)} onMore={() => setDetailsId(selectedId)} onPick={setSelectedId} />}
 
         {/* Flash overlay for correct / wrong placement */}
         {flash && (() => {
@@ -1144,7 +1189,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
           background: "rgba(22,33,62,0.7)", border: "1px solid rgba(58,80,112,0.5)",
           color: "#3a5070", fontSize: "0.7rem", pointerEvents: "none", whiteSpace: "nowrap",
         }}>
-          {findOn ? <>Tap where the {cfg.noun} is &bull; {isTouch ? "Drag to move the map • Pinch to zoom" : "Drag to move the map • Scroll to zoom"}</> : deckOn ? <>Drag the piece from the box onto its outline &bull; {isTouch ? "Drag the background to move the map • Pinch to zoom" : "Drag the background to move the map • Scroll to zoom • Arrow keys change piece"}</> : isTouch ? <>Drag pieces with a finger &bull; Drag the background to move the map &bull; Pinch to zoom &bull; Tap a piece for details</> : <>Scroll to zoom &bull; Drag canvas to pan &bull; Click a piece for details &bull; Double-click to bring to front</>}
+          {nameOn ? <>Pick the name of the {cfg.noun} that is lit up{isTouch ? "" : " • Keys 1–4 answer"} &bull; {isTouch ? "Pinch to zoom" : "Scroll to zoom"}</> : findOn ? <>Tap where the {cfg.noun} is &bull; {isTouch ? "Drag to move the map • Pinch to zoom" : "Drag to move the map • Scroll to zoom"}</> : deckOn ? <>Drag the piece from the box onto its outline &bull; {isTouch ? "Drag the background to move the map • Pinch to zoom" : "Drag the background to move the map • Scroll to zoom • Arrow keys change piece"}</> : isTouch ? <>Drag pieces with a finger &bull; Drag the background to move the map &bull; Pinch to zoom &bull; Tap a piece for details</> : <>Scroll to zoom &bull; Drag canvas to pan &bull; Click a piece for details &bull; Double-click to bring to front</>}
         </div>
       </div>
       {deckOn && (
@@ -1154,6 +1199,11 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
       )}
       </div>
 
+      {nameSetup && <NameSetup cfg={cfg} onStart={startName} onClose={() => setNameSetup(false)} />}
+      {nameQ.game?.end && (
+        <NameResults game={nameQ.game} nameOf={nameQ.nameOf} newBest={nameQ.newBest} mapKey={cfg.key}
+          onAgain={() => { exitName(); setNameSetup(true); }} onClose={exitName} />
+      )}
       {findSetup && <FindSetup cfg={cfg} onStart={startFind} onClose={() => setFindSetup(false)} />}
       {find.game?.end && (
         <FindResults game={find.game} nameOf={find.nameOf} newBest={find.newBest} mapKey={cfg.key}
@@ -1172,6 +1222,7 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
           100% { opacity: 0; }
         }
         @keyframes findFade { 0% { opacity: 1; } 70% { opacity: 0.8; } 100% { opacity: 0; } }
+        @keyframes namePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
         @keyframes findPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
         @keyframes panelIn {
           from { opacity: 0; transform: translateY(-6px) scale(0.97); }

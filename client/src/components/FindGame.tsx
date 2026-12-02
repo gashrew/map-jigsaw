@@ -30,9 +30,9 @@ export interface FindState {
 }
 export interface FindMark { id: string | null; kind: "right" | "wrong" | "reveal"; text: string; n: number }
 
-const GOLD = "#e0c97f", MUTED = "#8899aa", PANEL = "#101b32";
+export const GOLD = "#e0c97f", MUTED = "#8899aa", PANEL = "#101b32";
 
-function shuffle<T>(a: T[]): T[] {
+export function shuffle<T>(a: T[]): T[] {
   const b = [...a];
   for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
   return b;
@@ -303,7 +303,7 @@ export function FindResults({ game, nameOf, newBest, mapKey, onAgain, onClose }:
 }
 
 // ─── Bits ─────────────────────────────────────────────────────────────────────
-function Modal({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+export function Modal({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k);
@@ -322,7 +322,7 @@ function Modal({ children, onClose, label }: { children: React.ReactNode; onClos
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div style={{ textAlign: "center", padding: "8px 4px", borderRadius: 6, background: "rgba(255,255,255,0.04)" }}>
       <div style={{ fontSize: "1.15rem", color: GOLD, fontWeight: 700 }}>{value}</div>
@@ -332,14 +332,14 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
   );
 }
 
-const h2: React.CSSProperties = { fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", color: GOLD, margin: "0 0 8px" };
-const lab: React.CSSProperties = { fontSize: "0.62rem", color: MUTED, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 };
-const choice = (on: boolean): React.CSSProperties => ({
+export const h2: React.CSSProperties = { fontFamily: "'Playfair Display', Georgia, serif", fontSize: "1.4rem", color: GOLD, margin: "0 0 8px" };
+export const lab: React.CSSProperties = { fontSize: "0.62rem", color: MUTED, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 };
+export const choice = (on: boolean): React.CSSProperties => ({
   padding: "8px 6px", borderRadius: 6, cursor: "pointer", textAlign: "center", fontFamily: "Inter, sans-serif",
   background: on ? "rgba(224,201,127,0.16)" : "rgba(255,255,255,0.03)", color: on ? GOLD : "#c8d4e0",
   border: `1px solid ${on ? "rgba(224,201,127,0.6)" : "rgba(255,255,255,0.12)"}`,
 });
-const btn = (primary: boolean): React.CSSProperties => ({
+export const btn = (primary: boolean): React.CSSProperties => ({
   padding: "7px 18px", borderRadius: 5, cursor: "pointer", fontSize: "0.85rem", fontFamily: "Inter, sans-serif",
   background: primary ? "#0f3460" : "transparent", color: primary ? GOLD : MUTED,
   border: `1px solid ${primary ? "rgba(224,201,127,0.5)" : "rgba(255,255,255,0.15)"}`,
