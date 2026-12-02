@@ -745,6 +745,30 @@ export default function JigsawMap({ cfg }: { cfg: MapConfig }) {
     resetView();
     nameQ.start(round, limit, nearby);
   }
+  // Keep the lit-up place clear of the question bar and the answer buttons:
+  // if it would be hidden behind either, slide the map so it sits in the open space between them
+  useEffect(() => {
+    const target = nameQ.target;
+    if (!nameOn || !target) return;
+    const raf = requestAnimationFrame(() => {
+      const el = canvasRef.current, hud = document.querySelector("[data-name-hud]"), opts = document.querySelector("[data-name-options]");
+      if (!el || !hud || !opts) return;
+      const c = el.getBoundingClientRect(), v = viewRef.current, b = bboxes[target];
+      const top = hud.getBoundingClientRect().bottom - c.top + 12, bottom = opts.getBoundingClientRect().top - c.top - 12;
+      const pad = Math.max(b.w, b.h) * v.scale < TINY_PX ? RING_PX * 1.3 : 6;
+      const x0 = v.x + b.minX * v.scale - pad, x1 = v.x + (b.minX + b.w) * v.scale + pad;
+      const y0 = v.y + b.minY * v.scale - pad, y1 = v.y + (b.minY + b.h) * v.scale + pad;
+      let dx = 0, dy = 0;
+      if (y0 < top || y1 > bottom) dy = (top + bottom) / 2 - (y0 + y1) / 2;
+      if (x0 < 8 || x1 > c.width - 8) dx = c.width / 2 - (x0 + x1) / 2;
+      if (!dx && !dy) return;
+      const nv = { ...v, x: v.x + dx, y: v.y + dy };
+      viewRef.current = nv; setView(nv);
+      requestAnimationFrame(() => applyAllTransforms());
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [nameQ.target, nameQ.game?.idx]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function exitName() {
     nameQ.stop();
     setShowLabels(findLabelsBefore.current);

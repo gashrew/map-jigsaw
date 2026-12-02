@@ -181,7 +181,7 @@ export function NameHud({ game, nameOf, noun, onAnswer, onExit }: { game: NameSt
   return (
     <>
       <div data-ui style={{ position: "absolute", top: 10, left: 10, right: 10, zIndex: 700, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
-        <div style={{
+        <div data-name-hud style={{
           pointerEvents: "auto", width: "min(560px, 100%)", padding: "8px 14px", borderRadius: 10, fontFamily: "Inter, sans-serif",
           background: "rgba(16,27,50,0.95)", border: "1px solid rgba(224,201,127,0.45)", boxShadow: "0 4px 18px rgba(0,0,0,0.6)",
         }}>
@@ -206,7 +206,7 @@ export function NameHud({ game, nameOf, noun, onAnswer, onExit }: { game: NameSt
         </div>
       </div>
       <div data-ui style={{ position: "absolute", bottom: 48, left: 10, right: 10, zIndex: 700, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
-        <div style={{ pointerEvents: "auto", width: "min(560px, 100%)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <div data-name-options style={{ pointerEvents: "auto", width: "min(560px, 100%)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
           {game.options.map((id, i) => {
             const isRight = id === target, isPicked = id === game.picked;
             const bg = !showing ? "rgba(16,27,50,0.95)" : isRight ? "rgba(60,160,80,0.9)" : isPicked ? "rgba(190,60,60,0.9)" : "rgba(16,27,50,0.7)";
